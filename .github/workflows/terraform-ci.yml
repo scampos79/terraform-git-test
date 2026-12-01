@@ -12,10 +12,22 @@ jobs:
   terraform-validation:
     name: Validar Terraform
     runs-on: ubuntu-latest
-   
+
+    permissions:
+      id-token: write
+      contents: read
+
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
+
+      - name: Autenticarse en Azure mediante OIDC
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: azure/login@v2
+        with:
+          client-id: d6752316-a4bc-429c-933a-1d14d584f775
+          tenant-id: 4906591b-4dbc-4736-8f5d-1ad75b8718ac
+          subscription-id: ec2cc0f2-2cb2-4d70-93fb-f1db2f0e45a7
 
       - name: Instalar Terraform
         uses: hashicorp/setup-terraform@v3
