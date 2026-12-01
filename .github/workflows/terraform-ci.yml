@@ -33,6 +33,7 @@ jobs:
         uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: 1.15.9
+          terraform_wrapper: false
 
       - name: Inicializar Terraform
         run: terraform init -input=false
