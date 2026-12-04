@@ -37,4 +37,25 @@ jobs:
         run: terraform init -input=false
 
       - name: Generar plan de Terraform
-        run: terraform plan -input=false -out=tfplan
+        id: plan
+        shell: bash
+        run: |
+          set +e
+          terraform plan -input=false -detailed-exitcode -out=tfplan
+          codigo=$?
+          set -e
+
+          case "$codigo" in
+            0)
+              echo "=== Plan correcto: sin cambios ==="
+              echo "changes=false" >> "$GITHUB_OUTPUT"
+              ;;
+            2)
+              echo "=== Plan correcto: hay cambios pendientes ==="
+              echo "changes=true" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "=== Error en terraform plan (codigo $codigo) ==="
+              exit "$codigo"
+              ;;
+          esac
