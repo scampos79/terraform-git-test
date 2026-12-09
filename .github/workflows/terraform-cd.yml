@@ -6,6 +6,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: terraform-cd-lab
+  cancel-in-progress: false
+
 jobs:
   terraform-deployment:
     name: Desplegar Terraform
