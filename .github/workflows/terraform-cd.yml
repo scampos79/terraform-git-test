@@ -115,6 +115,22 @@ jobs:
           mkdir -m 700 "$GNUPGHOME"
           printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --batch --import
 
+      - name: Diagnosticar secreto GPG
+        env:
+          GPG_PASSPHRASE: ${{ secrets.TERRAFORM_GPG_PASSPHRASE }}
+        run: |
+          if [ -z "$GPG_PASSPHRASE" ]; then
+            echo "ERROR: El secreto GPG está vacío"
+            exit 1
+          fi
+
+          if [ "${#GPG_PASSPHRASE}" -ne 8 ]; then
+            echo "ERROR: La longitud no coincide con la esperada"
+            exit 1
+          fi
+
+          echo "Secreto GPG presente, longitud esperada"
+
       - name: Descifrar plan de Terraform
         env:
           GPG_PASSPHRASE: ${{ secrets.TERRAFORM_GPG_PASSPHRASE }}
