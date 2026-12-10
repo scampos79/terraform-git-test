@@ -11,10 +11,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  terraform-deployment:
-    name: Desplegar Terraform
+  terraform-plan:
+    name: Planificar Terraform
     runs-on: ubuntu-latest
-    environment: lab
+
+    outputs:
+      changes: ${{ steps.plan.outputs.changes }}
 
     permissions:
       id-token: write
@@ -27,7 +29,7 @@ jobs:
       - name: Autenticarse en Azure mediante OIDC
         uses: azure/login@v2
         with:
-          client-id: d6752316-a4bc-429c-933a-1d14d584f775
+          client-id: a21450a7-5b35-4805-9fbe-ba901536187a
           tenant-id: 4906591b-4dbc-4736-8f5d-1ad75b8718ac
           subscription-id: ec2cc0f2-2cb2-4d70-93fb-f1db2f0e45a7
 
@@ -47,3 +49,78 @@ jobs:
       - name: Verificar resultado del plan
         run: |
           echo "=== Output changes: ${{ steps.plan.outputs.changes }} ==="
+
+      - name: Cifrar Plan de Terraform
+        if: steps.plan.outputs.changes == 'true'
+        run: |
+          gpg --batch --import terraform-cd-public.asc
+          gpg --batch --yes --trust-model always \
+            --recipient 63798EC9AF0A536A3CB5E3620FF01BC21C558B3D \
+            --encrypt --output tfplan.gpg tfplan
+
+      - name: Publicar plan cifrado
+        if: steps.plan.outputs.changes == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: terraform-plan-encrypted
+          path: tfplan.gpg
+          if-no-files-found: error
+          retention-days: 1
+
+  terraform-apply:
+    name: Aplicar Terraform
+    needs: terraform-plan
+    if: needs.terraform-plan.outputs.changes == 'true'
+    runs-on: ubuntu-latest
+    environment: lab
+
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Autenticarse con Azure mediante OIDC
+        uses: azure/login@v2
+        with:
+          client-id: d6752316-a4bc-429c-933a-1d14d584f775
+          tenant-id: 4906591b-4dbc-4736-8f5d-1ad75b8718ac
+          subscription-id: ec2cc0f2-2cb2-4d70-93fb-f1db2f0e45a7
+
+      - name: Instalar Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.15.9
+          terraform_wrapper: false
+
+      - name: Inicializar Terraform
+        run: terraform init -input=false
+
+      - name: Descargar plan cifrado
+        uses: actions/download-artifact@v7
+        with:
+          name: terraform-plan-encrypted
+          path: .
+
+      - name: Importar clave privada GPG
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.TERRAFORM_GPG_PRIVATE_KEY }}
+        run: |
+          export GNUPGHOME="$RUNNER_TEMP/terraform-gpg"
+          mkdir -m 700 "$GNUPGHOME"
+          printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --batch --import
+
+      - name: Descifrar plan de Terraform
+        env:
+          GPG_PASSPHRASE: ${{ secrets.TERRAFORM_GPG_PASSPHRASE }}
+          GNUPGHOME: ${{ runner.temp }}/terraform-gpg
+        run: |
+          printf '%s' "$GPG_PASSPHRASE" | \
+            gpg --batch --yes --pinentry-mode loopback \
+              --passphrase-fd 0 \
+              --decrypt --output tfplan tfplan.gpg
