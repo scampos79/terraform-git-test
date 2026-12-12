@@ -50,6 +50,30 @@ jobs:
         run: |
           echo "=== Output changes: ${{ steps.plan.outputs.changes }} ==="
 
+      - name: Publicar resumen del plan
+        if: steps.plan.outputs.changes == 'true'
+        run: |
+          {
+            echo "## Terraform - Plan de infraestructura"
+            echo
+            echo "**Commit:** $GITHUB_SHA"
+            echo "**Ejecución:** $GITHUB_RUN_ID"
+            echo
+            echo "### Recursos afectados"
+            echo
+            echo "| Recurso | Operación |"
+            echo "|---|---|"
+
+            terraform show -json tfplan | jq -r '
+              .resource_changes[]?
+              | select(.change.actions != ["no-op"])
+              | "| \(.address) | \(.change.actions | join(", ")) |"
+            '
+
+            echo
+            echo "**Importante:** este resumen no reemplaza la revisión detallada del plan."
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Cifrar Plan de Terraform
         if: steps.plan.outputs.changes == 'true'
         run: |
@@ -65,7 +89,7 @@ jobs:
           name: terraform-plan-encrypted
           path: tfplan.gpg
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
   terraform-apply:
     name: Aplicar Terraform
@@ -124,3 +148,6 @@ jobs:
             gpg --batch --yes --pinentry-mode loopback \
               --passphrase-fd 0 \
               --decrypt --output tfplan tfplan.gpg
+
+      - name: Aplicar plan de Terraform
+        run: terraform apply -input=false tfplan
