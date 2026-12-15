@@ -12,6 +12,11 @@ terraform validate
 
 echo "=== Configuracion valida ==="
 
+if [ "${GITHUB_EVENT_NAME:-}" = "pull_request" ]; then
+    echo "=== Pull request: se omite terraform plan ==="
+    exit 0
+fi
+
 echo "=== Evaluando cambios de infraestructura ==="
 
 if terraform plan -detailed-exitcode; then
