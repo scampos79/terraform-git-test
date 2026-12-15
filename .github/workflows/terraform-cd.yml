@@ -44,6 +44,9 @@ jobs:
 
       - name: Generar plan de Terraform
         id: plan
+        env:
+          TF_VAR_ssh_source_ip: ${{ vars.SSH_SOURCE_IP }}
+          TF_VAR_ssh_public_key: ${{ vars.SSH_PUBLIC_KEY }}
         run: bash plan.sh
 
       - name: Verificar resultado del plan
